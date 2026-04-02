@@ -1,12 +1,3 @@
-"""
-特徵工程模組（融合優化版 v2）
-重點保留：
-  ● Lasso 特徵篩選 + RandomForest 雙重篩選
-  ● PowerTransformer 優化數據分佈
-  ● 滯後 / 滾動 / 差分 / 交互 / 多項式特徵
-  ● 高相關性移除 + 低方差移除
-"""
-
 import pandas as pd
 import numpy as np
 import logging
