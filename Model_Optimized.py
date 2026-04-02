@@ -1,15 +1,3 @@
-"""
-模型工程模組（融合優化版 v2）
-重點保留：
-  ● PowerTransformer (Yeo-Johnson) 預處理優化數據分佈
-  ● Lasso + VarianceThreshold 特徵選擇（在模型端二次篩選）
-  ● Stacking 整合架構（RF + GB + Lasso + SVR + XGB + CatBoost → LightGBM）
-  ● Attention-LSTM 深度學習架構
-  ● Optuna 超參數自動化優化
-  ● 多日預測（Day 1~5）
-  ● GPU 自動偵測（不可用時自動切回 CPU）
-"""
-
 import os
 import sys
 import time
@@ -73,10 +61,10 @@ N_CV_SPLITS = 5
 PREDICTION_DAYS = range(1, 6)  # 預測未來 1~5 天
 
 # 任務模式：'regression' 或 'classification'
-TASK_MODE = 'regression'  # <-- 請依需求修改
+TASK_MODE = 'regression'  
 
 # GPU 設定
-USE_GPU = False  # <-- 請依需求修改
+USE_GPU = False  
 
 # Attention-LSTM 參數
 LSTM_EPOCHS = 50
