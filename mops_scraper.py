@@ -1,25 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""
-MOPS 台灣公開資訊觀測站 - 財務報表自動化爬蟲（優化版）
-
-功能：
-  - 批次模式（batch）：從 CSV 讀取任務清單，自動爬取全部報表
-  - 互動模式（interactive）：手動輸入公司代碼、年度、季別、報表類型
-  - 檢查模式（check）：比對已下載檔案，列出缺失的報表
-  - 重跑模式（retry）：只重跑上次失敗的任務
-
-優化項目：
-  1. requests.Session 連線重用 + cookie 保持
-  2. 進度批次存檔（每 N 筆存一次，降低磁碟 I/O）
-  3. Ctrl+C 優雅中斷（攔截信號，存好進度再結束）
-  4. 失敗任務輸出為 CSV（可直接餵回重跑）
-  5. 全域速率限制（跨執行緒共用節流閥）
-  6. 表格解析過濾雜訊（跳過列數太少的非報表表格）
-  7. logging 模組（可控制等級 + 同時寫入 log 檔）
-  8. 偵測「查無資料」等 MOPS 的 HTML 錯誤回應
-"""
-
 import os
 import csv
 import json
@@ -86,13 +64,13 @@ DEFAULT_SAVE_EVERY = 20           # 每完成 N 筆存一次進度
 
 # 執行緒安全的鎖和旗標
 _progress_lock = threading.Lock()
-_rate_lock = threading.Lock()     # [優化5] 全域速率限制用的鎖
-_last_request_time = 0.0          # [優化5] 上一次請求的時間戳
-_shutdown_flag = threading.Event()  # [優化3] Ctrl+C 信號旗標
+_rate_lock = threading.Lock()     
+_last_request_time = 0.0          
+_shutdown_flag = threading.Event()  
 
 
 # ============================================================
-# [優化7] logging 設定
+# logging 設定
 # ============================================================
 
 def setup_logging(log_file=DEFAULT_LOG_FILE, verbose=False):
@@ -124,7 +102,7 @@ log = logging.getLogger("mops")
 
 
 # ============================================================
-# [優化3] Ctrl+C 優雅中斷
+# Ctrl+C 中斷
 # ============================================================
 
 def signal_handler(signum, frame):
@@ -134,7 +112,7 @@ def signal_handler(signum, frame):
 
 
 # ============================================================
-# [優化5] 全域速率限制
+# 全域速率限制
 # ============================================================
 
 def global_rate_limit(min_interval):
@@ -164,7 +142,7 @@ def load_completed_tasks(file_path):
 
 
 def save_completed_tasks(completed_set, file_path):
-    """[優化2] 將進度存入 JSON（執行緒安全）。"""
+    """將進度存入 JSON（執行緒安全）。"""
     with _progress_lock:
         with open(file_path, "w", encoding="utf-8") as f:
             json.dump(sorted(completed_set), f, ensure_ascii=False, indent=2)
@@ -179,7 +157,7 @@ def make_filename(company_code, year, season, report_type_index):
 
 
 # ============================================================
-# [優化4] 失敗任務輸出為可重跑的 CSV
+# 失敗任務輸出為可重跑的 CSV
 # ============================================================
 
 def save_failed_tasks_csv(failed_list, output_path):
@@ -197,7 +175,7 @@ def save_failed_tasks_csv(failed_list, output_path):
 
 
 # ============================================================
-# [優化1] 建立共用 Session
+# 建立共用 Session
 # ============================================================
 
 def create_session():
@@ -233,17 +211,17 @@ def build_post_data(company_code, year, season):
 
 def fetch_page(session, url, post_data, delay_min, max_retries=3, retry_delay=10.0):
     """
-    [優化1] 用共用 Session 發送請求。
-    [優化5] 請求前先通過全域速率限制。
-    [優化8] 回傳前檢查 MOPS 的錯誤訊息。
+    用共用 Session 發送請求。
+    請求前先通過全域速率限制。
+    回傳前檢查 MOPS 的錯誤訊息。
     """
     for attempt in range(1, max_retries + 1):
-        # [優化3] 若收到中斷信號，立刻停止
+        # 若收到中斷信號，立刻停止
         if _shutdown_flag.is_set():
             return None
 
         try:
-            # [優化5] 全域節流：保證請求間隔
+            # 全域節流：保證請求間隔
             global_rate_limit(delay_min)
 
             # 每次隨機換 User-Agent
@@ -255,7 +233,7 @@ def fetch_page(session, url, post_data, delay_min, max_retries=3, retry_delay=10
             html_text = resp.text
             soup = BeautifulSoup(html_text, "html.parser")
 
-            # [優化8] 檢查 MOPS 是否回傳錯誤訊息
+            # 檢查 MOPS 是否回傳錯誤訊息
             page_text = soup.get_text()
             for pattern in MOPS_ERROR_PATTERNS:
                 if pattern in page_text:
@@ -283,7 +261,7 @@ def fetch_page(session, url, post_data, delay_min, max_retries=3, retry_delay=10
 
 
 # ============================================================
-# [優化6] HTML 表格解析（過濾雜訊）
+# HTML 表格解析（過濾雜訊）
 # ============================================================
 
 def parse_financial_table(soup):
@@ -347,7 +325,7 @@ def to_dataframe(data):
 def process_single_task(session, task, output_dir, completed_tasks,
                         delay_min, max_retries, retry_delay):
     """處理單一爬取任務（在執行緒中執行）。"""
-    # [優化3] 若收到中斷信號，直接返回
+    # 若收到中斷信號，直接返回
     if _shutdown_flag.is_set():
         return "skipped", task, None
 
@@ -427,14 +405,14 @@ def run_batch_mode(args):
     log.info("-" * 60)
 
     stats = {"success": 0, "skipped": 0, "failed": 0}
-    failed_task_list = []   # [優化4] 收集失敗的原始 task dict
-    unsaved_count = 0       # [優化2] 距離上次存檔又完成了幾筆
+    failed_task_list = []   # 收集失敗的原始 task dict
+    unsaved_count = 0       # 距離上次存檔又完成了幾筆
 
-    # [優化3] 註冊 Ctrl+C 處理器
+    # Ctrl+C 處理器
     original_handler = signal.getsignal(signal.SIGINT)
     signal.signal(signal.SIGINT, signal_handler)
 
-    # [優化1] 每個執行緒用自己的 Session（Session 本身非執行緒安全）
+    # 每個執行緒用自己的 Session（Session 本身非執行緒安全）
     thread_local = threading.local()
 
     def get_session():
@@ -498,7 +476,7 @@ def run_batch_mode(args):
     log.info(f"  失敗：{stats['failed']}")
     log.info("=" * 60)
 
-    # [優化4] 失敗的任務存成可重跑的 CSV
+    # 失敗的任務存成可重跑的 CSV
     if failed_task_list:
         save_failed_tasks_csv(failed_task_list, DEFAULT_FAILED_CSV)
 
@@ -511,7 +489,7 @@ def run_interactive_mode(args):
     """互動模式主函式。"""
     output_dir = args.output
     os.makedirs(output_dir, exist_ok=True)
-    session = create_session()  # [優化1]
+    session = create_session()  
 
     while True:
         print("\n" + "=" * 50)
@@ -616,7 +594,7 @@ def run_check_mode(args):
         if len(missing) > 50:
             log.info(f"  ... 還有 {len(missing) - 50} 個")
 
-        # [優化4] 缺失清單也存成可重跑的 CSV
+        # 缺失清單也存成可重跑的 CSV
         save_failed_tasks_csv(missing_tasks, "missing_tasks.csv")
     else:
         log.info("\n全部已下載！")
@@ -628,7 +606,7 @@ def run_check_mode(args):
 
 def build_parser():
     parser = argparse.ArgumentParser(
-        description="MOPS 財務報表自動化爬蟲（優化版）",
+        description="MOPS 財務報表自動化爬蟲",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 使用範例：
@@ -688,7 +666,7 @@ def main():
         print("\n請選擇模式：batch / interactive / check")
         return
 
-    # [優化7] 初始化 logging
+    # 初始化 logging
     global log
     log = setup_logging(
         log_file=DEFAULT_LOG_FILE,
